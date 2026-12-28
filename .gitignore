@@ -1,0 +1,11 @@
+/dist/
+/tmp/
+*.log
+.DS_Store
+.idea/
+.vscode/
+.aws/
+.codex/
+.agents/
+.env
+.env.*

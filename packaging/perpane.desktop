@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Perpane
+GenericName=Multi-monitor Wallpaper Manager
+GenericName[zh_CN]=多显示器壁纸管理器
+Comment=Choose a wallpaper for each GNOME display
+Comment[zh_CN]=为每台 GNOME 显示器分别选择壁纸
+Icon=perpane
+Exec=perpane
+Terminal=false
+Categories=Settings;DesktopSettings;GTK;
+Keywords=Wallpaper;Background;Monitor;
+Keywords[zh_CN]=壁纸;背景;显示器;

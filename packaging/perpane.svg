@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#613583"/>
+      <stop offset="0.55" stop-color="#f08c68"/>
+      <stop offset="1" stop-color="#f9c97f"/>
+    </linearGradient>
+    <linearGradient id="day" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3f9fbf"/>
+      <stop offset="1" stop-color="#dcefd8"/>
+    </linearGradient>
+    <clipPath id="left">
+      <rect x="14" y="16" width="32" height="62" rx="2"/>
+    </clipPath>
+    <clipPath id="right">
+      <rect x="60" y="40" width="54" height="32" rx="2"/>
+    </clipPath>
+  </defs>
+
+  <g transform="translate(0 4)">
+    <!-- stands -->
+    <path fill="#77767b" d="M26 88h8v16h-8zM83 82h8v22h-8z"/>
+    <rect x="16" y="104" width="28" height="6" rx="3" fill="#77767b"/>
+    <rect x="16" y="101" width="28" height="6" rx="3" fill="#c0bfbc"/>
+    <rect x="70" y="104" width="34" height="6" rx="3" fill="#77767b"/>
+    <rect x="70" y="101" width="34" height="6" rx="3" fill="#c0bfbc"/>
+
+    <!-- portrait display -->
+    <rect x="10" y="16" width="40" height="74" rx="6" fill="#3d3846"/>
+    <rect x="10" y="12" width="40" height="74" rx="6" fill="#5e5c64"/>
+    <g clip-path="url(#left)">
+      <rect x="14" y="16" width="32" height="62" fill="url(#dusk)"/>
+      <circle cx="30" cy="44" r="7" fill="#fff4c8"/>
+      <path fill="#e07a6c" d="M14 60l6-6 5 3 6-8 5 5 5-3 5 5v22H14z"/>
+      <path fill="#a2486c" d="M14 68l6-3 5 4 7-7 6 5 8-4v15H14z"/>
+      <path fill="#5c2c58" d="M14 73l8-4 7 3 7-3 10 4v5H14z"/>
+    </g>
+
+    <!-- landscape display -->
+    <rect x="56" y="40" width="62" height="44" rx="6" fill="#3d3846"/>
+    <rect x="56" y="36" width="62" height="44" rx="6" fill="#5e5c64"/>
+    <g clip-path="url(#right)">
+      <rect x="60" y="40" width="54" height="32" fill="url(#day)"/>
+      <circle cx="98" cy="50" r="5" fill="#fff6d2"/>
+      <path fill="#7fb8ae" d="M60 58l8-5 6 4 9-6 7 5 9-6 8 5 7-3v20H60z"/>
+      <path fill="#3f817c" d="M60 63l10-5 7 4 10-5 8 5 9-3 10 4v9H60z"/>
+      <path fill="#1f5157" d="M60 67l11-3 10 3 11-3 11 3 11-2v7H60z"/>
+    </g>
+  </g>
+</svg>
