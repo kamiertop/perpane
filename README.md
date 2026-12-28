@@ -13,6 +13,14 @@ Perpane 按 GNOME 中的实际位置、方向和缩放比例排列显示器。�
 
 ## 安装
 
+在 [GitHub Releases](https://github.com/kamiertop/perpane/releases/latest) 下载最新版本。Fedora 45 x86_64 推荐使用 RPM，在下载目录中运行以下命令安装。若下载了多个版本，请将通配符换成具体文件名。
+
+```sh
+sudo dnf install ./perpane-*.fc45.x86_64.rpm
+```
+
+也可下载 Linux amd64 压缩包，解压后运行其中的 `perpane`。两个安装包都附有 SHA-256 校验值。将 `SHA256SUMS` 和下载的安装包放在同一目录，运行 `sha256sum --ignore-missing -c SHA256SUMS`。RPM 暂未签名。
+
 面向 Fedora Workstation 的 GNOME 桌面。在普通用户的图形会话中运行 Perpane。
 
 ### 从源码运行
@@ -100,6 +108,12 @@ Perpane 通过 Mutter 的 [GetCurrentState](https://gitlab.gnome.org/GNOME/mutte
 | `just rpm` | 为当前架构构建 RPM |
 
 欢迎通过 [Issues](https://github.com/kamiertop/perpane/issues) 报告问题。显示器布局相关问题请附上 GNOME 版本、预期效果和 `perpane --list` 输出，提交前可隐去设备信息。
+
+### 自动构建与发布
+
+[GitHub Actions](https://github.com/kamiertop/perpane/actions/workflows/ci.yml) 在拉取请求和推送到 `main` 时检查格式、校验 Go 模块、运行测试与竞态检测，并在 Fedora 45 上构建 RPM 和 Linux amd64 压缩包。手动运行工作流只构建和验证产物。
+
+发布前更新 `packaging/perpane.spec` 中的版本号与打包修订号。推送与版本号一致的 `v主版本.次版本.补丁版本` 标签后，工作流会在检查通过后创建 GitHub Release，并附带两个安装包和 `SHA256SUMS`。
 
 ## 许可证
 
