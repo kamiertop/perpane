@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -49,21 +50,57 @@ func (e *editor) complete() bool {
 	return len(ps) > 0 && readyCount(ps) == len(ps) && (e.mode.Get() == sharedMode || readyCount(e.inactive()) == len(ps))
 }
 
-func (e *editor) progress() string {
-	ps := e.panels.Get()
-	n := len(ps)
-	if n == 0 {
-		return ""
+type side struct {
+	name  string
+	ready int
+}
+
+// sides lists how many screens have a picture, light before dark.
+func (e *editor) sides() []side {
+	current := readyCount(e.panels.Get())
+	switch e.mode.Get() {
+	case sharedMode:
+		return []side{{"共用", current}}
+	case lightMode:
+		return []side{{"浅色", current}, {"深色", readyCount(e.inactive())}}
 	}
-	day := readyCount(ps)
-	if e.mode.Get() == sharedMode {
-		return fmt.Sprintf("共用 %d/%d", day, n)
+	return []side{{"浅色", readyCount(e.inactive())}, {"深色", current}}
+}
+
+func (e *editor) progress() {
+	ui.Dynamic(func() {
+		n := len(e.panels.Get())
+		if n == 0 {
+			return
+		}
+		ui.Row().Style(s.Gap(6)).Children(func() {
+			for _, sd := range e.sides() {
+				done := sd.ready == n
+				bg, fg := s.Palette.SurfaceHover, s.Palette.TextMuted
+				if done {
+					bg, fg = accentTint, s.Palette.Text
+				}
+				ui.Row().Style(s.Height(26), s.Padding(0, 10), s.Gap(4), s.Radius(13), s.Align(s.Center), s.Background(bg)).Children(func() {
+					if done {
+						ui.Text("✓").Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(fg))
+					}
+					ui.Text(fmt.Sprintf("%s %d/%d", sd.name, sd.ready, n)).Style(s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(fg), s.SingleLine(true))
+				})
+			}
+		})
+	})
+}
+
+// applyLabel names the tab being edited; the other side, already
+// complete, is applied along with it.
+func (e *editor) applyLabel() string {
+	switch e.mode.Get() {
+	case lightMode:
+		return "应用浅色壁纸"
+	case darkMode:
+		return "应用深色壁纸"
 	}
-	night := readyCount(e.inactive())
-	if e.mode.Get() == darkMode {
-		day, night = night, day
-	}
-	return fmt.Sprintf("浅色 %d/%d   深色 %d/%d", day, n, night, n)
+	return "应用壁纸"
 }
 
 var modeNames = [...]string{"深浅共用", "浅色", "深色"}

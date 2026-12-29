@@ -107,9 +107,12 @@ func (e *editor) update(state State) {
 	}
 	e.canRestore.Set(e.manager.settings.Original != nil)
 	initial := len(e.panels.Peek()) == 0
+	// What GNOME shows now comes first; the first-launch snapshot fills only
+	// the tabs Perpane has never applied.
+	applied := hasChoices(state.Layer, state.Screens)
 	originalDay, originalNight := state.Defaults[lightMode], state.Defaults[darkMode]
 	separate := originalDay != nil && originalNight != nil && len(originalNight.Choices) > 0 && !maps.Equal(originalDay.Choices, originalNight.Choices)
-	if initial && (state.Dark != nil || separate) {
+	if initial && (applied && state.Dark != nil || !applied && separate) {
 		e.mode.Set(lightMode)
 	}
 	refresh := func(old []*panel, l Layer, photos map[string]Photo) []*panel {
@@ -139,12 +142,29 @@ func (e *editor) update(state State) {
 	layers := [...]Layer{shared, state.Layer, dark}
 	images := [...]map[string]Photo{common, state.Photos, state.Night}
 	for i, saved := range state.Defaults {
-		if saved != nil && e.profiles[i].active == defaultProfile {
+		if saved != nil && e.profiles[i].active == defaultProfile && !hasChoices(layers[i], state.Screens) {
 			layers[i], images[i] = saved.Layer, saved.Photos
+		}
+		if e.profiles[i].active == defaultProfile {
+			// Without a picture, reopening the default reloads the snapshot.
+			e.profiles[i].baseline = nil
+			if hasChoices(layers[i], state.Screens) {
+				baseline := layers[i]
+				e.profiles[i].baseline = &baseline
+			}
 		}
 		e.drafts[i] = refresh(e.drafts[i], layers[i], images[i])
 	}
 	e.show(e.drafts[e.mode.Peek()])
+}
+
+func hasChoices(l Layer, screens []Screen) bool {
+	for _, s := range screens {
+		if l.Choices[s.ID].Path != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *editor) snapshot() Plan {
@@ -199,12 +219,23 @@ func (e *editor) pick(p *panel) {
 
 func (e *editor) apply() {
 	plan := e.snapshot()
+	done := "壁纸已应用到所有屏幕"
+	if plan.Dark != nil {
+		done = "浅色和深色壁纸已应用，将随 GNOME 外观切换"
+	}
 	e.work("正在合成壁纸…", func() (func(), error) {
 		err := e.manager.Apply(plan)
+		// GNOME may already show the new desktop when a later step fails,
+		// with the backup on record, so refresh restore either way.
+		restorable := e.manager.restorable()
 		return func() {
-			e.canRestore.Set(true)
-			e.message.Set("壁纸已应用到所有屏幕")
-		}, err
+			e.canRestore.Set(restorable)
+			if err != nil {
+				e.message.Set(err.Error())
+				return
+			}
+			e.message.Set(done)
+		}, nil
 	})
 }
 
@@ -237,8 +268,11 @@ func (e *editor) status() string {
 		}
 		return "选中屏幕后选择图片，或直接拖入"
 	}
-	if e.mode.Get() != sharedMode {
-		return "应用后随 GNOME 外观切换"
+	switch e.mode.Get() {
+	case lightMode:
+		return "深色壁纸会一并应用，随 GNOME 外观自动切换"
+	case darkMode:
+		return "浅色壁纸会一并应用，随 GNOME 外观自动切换"
 	}
 	return "浅色和深色将使用相同壁纸"
 }

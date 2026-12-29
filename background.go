@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -60,10 +61,19 @@ func (m *Manager) restore() error {
 	if err := writeBackground(*original); err != nil {
 		return err
 	}
-	m.settings.Original = nil
+	last, lastDark := m.settings.Last, m.settings.LastDark
+	m.settings.Original, m.settings.Last, m.settings.LastDark = nil, "", ""
 	if err := m.save(); err != nil {
-		m.settings.Original = original
+		m.settings.Original, m.settings.Last, m.settings.LastDark = original, last, lastDark
 		return fmt.Errorf("已恢复，但保存配置失败：%w", err)
 	}
+	// GNOME shows the original again; keep anything it still points to.
+	var keep []string
+	for _, name := range []string{last, lastDark} {
+		if path := filepath.Join(m.dir, name); original.references(path) {
+			keep = append(keep, path)
+		}
+	}
+	m.removeRendered([]string{last, lastDark}, keep...)
 	return nil
 }

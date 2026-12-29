@@ -18,30 +18,47 @@ import (
 type Choice struct{ Path, Fit string }
 
 func decode(path string, preview bool) (image.Image, error) {
-	f, e := os.Open(path)
+	img, o, e := decodeRaw(path, preview)
 	if e != nil {
 		return nil, e
+	}
+	return orient(img, o), nil
+}
+
+// decodeRaw returns the stored pixels and the EXIF orientation to apply.
+func decodeRaw(path string, preview bool) (image.Image, int, error) {
+	f, e := os.Open(path)
+	if e != nil {
+		return nil, 1, e
 	}
 	defer f.Close()
 	if strings.EqualFold(filepath.Ext(path), ".jxl") {
-		return decodeJXL(f, preview)
+		img, e := decodeJXL(f, preview)
+		return img, 1, e
 	}
-	cfg, _, e := image.DecodeConfig(f)
+	cfg, format, e := image.DecodeConfig(f)
 	if e != nil {
-		return nil, fmt.Errorf("无法识别图片，请选择 JPEG、PNG 或 WebP 图片")
+		return nil, 1, fmt.Errorf("无法识别图片，请选择 JPEG、PNG 或 WebP 图片")
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > 80_000_000/cfg.Height {
-		return nil, fmt.Errorf("图片尺寸超出限制（8000 万像素）")
+		return nil, 1, fmt.Errorf("图片尺寸超出限制（8000 万像素）")
+	}
+	o := 1
+	if format == "jpeg" {
+		if _, e = f.Seek(0, 0); e != nil {
+			return nil, 1, e
+		}
+		o = jpegOrientation(f)
 	}
 	if _, e = f.Seek(0, 0); e != nil {
-		return nil, e
+		return nil, 1, e
 	}
 	img, _, e := image.Decode(f)
-	return img, e
+	return img, o, e
 }
 
 func thumbnail(path string) (*ui.Bitmap, error) {
-	img, e := decode(path, true)
+	img, o, e := decodeRaw(path, true)
 	if e != nil {
 		return nil, e
 	}
@@ -49,7 +66,8 @@ func thumbnail(path string) (*ui.Bitmap, error) {
 	factor := min(1, 720/float64(max(b.Dx(), b.Dy())))
 	dst := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(b.Dx())*factor)), max(1, int(float64(b.Dy())*factor))))
 	draw.BiLinear.Scale(dst, dst.Bounds(), img, b, draw.Src, nil)
-	return ui.NewBitmap(dst), nil
+	// Rotate after scaling so a large photo is copied only at preview size.
+	return ui.NewBitmap(orient(dst, o)), nil
 }
 
 // centeredFit returns the largest centered rectangle with the requested aspect ratio.

@@ -278,7 +278,7 @@ func TestAppearanceDrafts(t *testing.T) {
 	day := photo(solid(t, color.RGBA{255, 255, 255, 255}))
 	e.selected.Peek().photo.Set(day)
 	tt.Frame()
-	if !tt.HasText("请切到深色，补齐图片") || !tt.HasText("浅色 1/1   深色 0/1") {
+	if !tt.HasText("请切到深色，补齐图片") || !tt.HasText("浅色 1/1") || !tt.HasText("深色 0/1") {
 		t.Fatal(tt.Texts())
 	}
 	click("深色")
@@ -288,7 +288,7 @@ func TestAppearanceDrafts(t *testing.T) {
 	night := photo(solid(t, color.RGBA{0, 0, 0, 255}))
 	e.selected.Peek().photo.Set(night)
 	tt.Frame()
-	if !tt.HasText("应用浅色和深色") || !tt.HasText("浅色 1/1   深色 1/1") {
+	if !tt.HasText("应用深色壁纸") || !tt.HasText("浅色 1/1") || !tt.HasText("深色 1/1") {
 		t.Fatal(tt.Texts())
 	}
 	click("深浅共用")

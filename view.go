@@ -11,23 +11,34 @@ import (
 const windowRadius = 14
 
 var (
-	appIcon = ui.MustParseSVG(logo)
+	appIcon     = ui.MustParseSVG(logo)
+	minIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 8h9" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round"/></svg>`))
+	maxIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="3.75" y="3.75" width="8.5" height="8.5" rx="1.5" fill="none" stroke="#000" stroke-width="1.5"/></svg>`))
+	restoreIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M6 3.75h5a1.25 1.25 0 0 1 1.25 1.25v5" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round"/><rect x="3.75" y="6" width="6.25" height="6.25" rx="1.25" fill="none" stroke="#000" stroke-width="1.5"/></svg>`))
+	closeIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4.75 4.75l6.5 6.5M11.25 4.75l-6.5 6.5" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round"/></svg>`))
+)
+
+var (
 	muted   = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	heading = s.Of(s.FontSize(17), s.FontWeight(s.Bold))
 	card    = s.Of(s.Radius(14), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
 	accent  = s.Hex("#117568")
+	// accentTint marks chosen or finished states without a solid fill.
+	accentTint = s.Hex("#27b49b35")
 )
 
 func (e *editor) view() {
-	radius := ui.NewSignal(float32(windowRadius))
-	if w := e.manager.window; w != nil {
-		update := func() {
-			if w.IsMaximized() || w.IsFullScreen() {
-				radius.Set(0)
-			} else {
-				radius.Set(windowRadius)
-			}
+	// Primary buttons share the teal of the switches instead of the desktop accent.
+	ui.Current().SetThemes(ui.LightTheme().WithAccent(accent), ui.DarkTheme().WithAccent(accent))
+	maximized := ui.NewSignal(false)
+	radius := func() float32 {
+		if maximized.Get() {
+			return 0
 		}
+		return windowRadius
+	}
+	if w := e.manager.window; w != nil {
+		update := func() { maximized.Set(w.IsMaximized() || w.IsFullScreen()) }
 		ui.OnCleanup(w.OnMaximize(update))
 		ui.OnCleanup(w.OnUnmaximize(update))
 		ui.OnCleanup(w.OnEnterFullScreen(update))
@@ -37,7 +48,7 @@ func (e *editor) view() {
 	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background),
 		s.Radius(radius), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Overflow(s.Clip),
 	).Children(func() {
-		e.titlebar()
+		e.titlebar(maximized)
 		ui.Divider()
 		ui.Column().Style(s.Grow(1), s.Padding(12, 20), s.Gap(10)).Children(func() {
 			e.profileBar()
@@ -63,12 +74,7 @@ func (e *editor) view() {
 				ui.Button("恢复原壁纸").Disabled(func() bool { return e.locked() || !e.canRestore.Get() }).OnClick(e.restore)
 				ui.Text(e.status).Style(muted, s.Width(0), s.Grow(1), s.MaxLines(2)).TooltipTruncated()
 				e.saveControls()
-				ui.PrimaryButton(func() string {
-					if e.mode.Get() != sharedMode {
-						return "应用浅色和深色"
-					}
-					return "应用壁纸"
-				}).Style(s.Width(146), s.Height(38)).Disabled(func() bool {
+				ui.PrimaryButton(e.applyLabel).Style(s.Width(146), s.Height(38)).Disabled(func() bool {
 					return e.locked() || !e.complete()
 				}).OnClick(e.apply)
 			})
@@ -76,8 +82,14 @@ func (e *editor) view() {
 	})
 }
 
-func (e *editor) titlebar() {
+func (e *editor) titlebar(maximized *ui.Signal[bool]) {
 	w := e.manager.window
+	maxGlyph := func() *ui.SVG {
+		if maximized.Get() {
+			return restoreIcon
+		}
+		return maxIcon
+	}
 	ui.Row().Style(s.Padding(0, 16), s.Height(54), s.Gap(8)).Children(func() {
 		ui.Row().DragWindow().Style(s.Grow(1), s.Height(s.Fill), s.Gap(10)).Children(func() {
 			ui.Image(appIcon).Style(s.Width(28), s.Height(28))
@@ -86,13 +98,16 @@ func (e *editor) titlebar() {
 		e.appearanceBar()
 		ui.Box().DragWindow().Style(s.Grow(1), s.Height(s.Fill))
 		for _, c := range []struct {
-			glyph, label string
-			action       func()
+			glyph  func() *ui.SVG
+			label  string
+			action func()
 		}{
-			{"−", "最小化", w.Minimize}, {"□", "最大化或还原", w.ToggleMaximize}, {"×", "关闭", w.Close},
+			{func() *ui.SVG { return minIcon }, "最小化", w.Minimize},
+			{maxGlyph, "最大化或还原", w.ToggleMaximize},
+			{func() *ui.SVG { return closeIcon }, "关闭", w.Close},
 		} {
-			ui.ButtonBase().Label(c.label).Tooltip(c.label).Style(s.Width(29), s.Height(29), s.Radius(15), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.SurfaceHover), s.Hover(s.Background(s.Palette.SurfacePressed))).OnClick(c.action).Children(func() {
-				ui.Text(c.glyph).Style(s.FontSize(18))
+			ui.ButtonBase().Label(c.label).Tooltip(c.label).Style(s.Width(29), s.Height(29), s.Radius(15), s.Align(s.Center), s.Justify(s.Center), s.Hover(s.Background(s.Palette.SurfaceHover)), s.Pressed(s.Background(s.Palette.SurfacePressed))).OnClick(c.action).Children(func() {
+				ui.Icon(c.glyph).Style(s.Width(16), s.Height(16), s.TextColor(s.Palette.Text))
 			})
 		}
 	})
@@ -147,7 +162,7 @@ func (e *editor) fitSlider(fit *ui.Signal[int]) {
 	parts := ui.SegmentedBase(fit)
 	parts.Group.Label("适配方式").Style(s.Padding(3), s.Radius(10), s.Background(s.Palette.SurfaceHover)).Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Left(3), s.Top(3), s.Width(width), s.Height(32), s.Radius(8),
-			s.Background(s.Hex("#27b49b35")), s.BorderWidth(1), s.BorderColor(accent),
+			s.Background(accentTint), s.BorderWidth(1), s.BorderColor(accent),
 			s.X(func() float32 { return float32(fit.Get() * width) }), ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}))
 		for i, option := range fitOptions {
 			parts.Segment().Label(option.label).Disabled(e.busy).

@@ -118,7 +118,7 @@ func (m *Manager) Pick() (Photo, error) {
 	paths, e := mygo.Dialog.Open(mygo.OpenDialogOptions{
 		Parent:  m.window,
 		Title:   "选择壁纸",
-		Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{"jpg", "jpeg", "png", "webp"}}},
+		Filters: []mygo.FileFilter{{Name: "图片", Extensions: []string{"jpg", "jpeg", "png", "webp", "jxl"}}},
 	})
 	if e != nil || len(paths) == 0 {
 		return Photo{}, e
@@ -197,8 +197,13 @@ func (m *Manager) Apply(plan Plan) error {
 	keep = true
 	old := m.settings
 	plan.Layer = retainDisconnected(old.Layer, plan.Layer)
-	if plan.Dark != nil && old.Dark != nil {
-		night := retainDisconnected(*old.Dark, *plan.Dark)
+	if plan.Dark != nil {
+		// A shared plan was GNOME's dark wallpaper too.
+		previous := old.Layer
+		if old.Dark != nil {
+			previous = *old.Dark
+		}
+		night := retainDisconnected(previous, *plan.Dark)
 		plan.Dark = &night
 	}
 	m.settings.Plan = plan
@@ -207,11 +212,31 @@ func (m *Manager) Apply(plan Plan) error {
 	if e = m.save(); e != nil {
 		return fmt.Errorf("壁纸已应用，但保存配置失败（%w）", e)
 	}
-	for _, name := range []string{old.Last, old.LastDark} {
-		path := filepath.Join(m.dir, name)
-		if ok, _ := filepath.Match("desktop-*.png", name); ok && path != light && path != dark && !old.Original.references(path) && (old.Initial == nil || !old.Initial.references(path)) {
-			os.Remove(path)
-		}
-	}
+	m.removeRendered([]string{old.Last, old.LastDark}, light, dark)
 	return nil
+}
+
+// restorable reports whether a pre-Perpane wallpaper is on record.
+func (m *Manager) restorable() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.settings.Original != nil
+}
+
+// removeRendered deletes composed desktops that GNOME no longer shows and
+// that no backup refers to.
+func (m *Manager) removeRendered(names []string, keep ...string) {
+	for _, name := range names {
+		path := filepath.Join(m.dir, name)
+		if ok, _ := filepath.Match("desktop-*.png", name); !ok || slices.Contains(keep, path) {
+			continue
+		}
+		if b := m.settings.Original; b != nil && b.references(path) {
+			continue
+		}
+		if b := m.settings.Initial; b != nil && b.references(path) {
+			continue
+		}
+		os.Remove(path)
+	}
 }

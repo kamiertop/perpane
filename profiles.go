@@ -17,6 +17,9 @@ type profileFields struct {
 	creating             *ui.Signal[bool]
 	active               string
 	drafts               map[string]Layer
+	// baseline is what the default profile opened with: the applied
+	// wallpaper, or the first-launch snapshot before any apply.
+	baseline *Layer
 }
 
 func profileNames(names []string) []string {
@@ -40,15 +43,21 @@ func newProfileFields() profileFields {
 	}
 }
 
-func (e *editor) selectProfile(mode appearance, name string) {
+// selectProfile previews a profile. Every profile, the default included,
+// keeps its unsaved edits when left; reset drops them and reloads.
+func (e *editor) selectProfile(mode appearance, name string, reset bool) {
 	f := &e.profiles[mode]
 	if mode != e.mode.Peek() || e.locked() {
 		return
 	}
-	if f.active != defaultProfile {
-		f.drafts[f.active] = layerOf(e.panels.Peek())
+	f.drafts[f.active] = layerOf(e.panels.Peek())
+	if reset {
+		delete(f.drafts, name)
 	}
 	draft, ok := f.drafts[name]
+	if !ok && !reset && name == defaultProfile && f.baseline != nil {
+		draft, ok = *f.baseline, true
+	}
 	e.work("正在读取方案…", func() (func(), error) {
 		var state State
 		var err error
@@ -95,9 +104,15 @@ func (e *editor) saveProfile(remove bool) {
 	if !remove {
 		value = &current
 	}
+	defaultDraft, hasDefaultDraft := f.drafts[defaultProfile]
+	if !hasDefaultDraft && f.baseline != nil {
+		defaultDraft, hasDefaultDraft = *f.baseline, true
+	}
 	e.work("正在更新方案…", func() (func(), error) {
 		var fallback State
-		if remove {
+		if remove && hasDefaultDraft {
+			fallback = makeState(e.manager.screens, Plan{Layer: defaultDraft})
+		} else if remove {
 			var err error
 			fallback, err = e.manager.loadProfile(mode, defaultProfile)
 			if err != nil {
@@ -114,9 +129,9 @@ func (e *editor) saveProfile(remove bool) {
 				e.show(panelsFor(fallback.Screens, fallback.Layer, fallback.Photos))
 				e.message.Set("已删除方案，已切回默认方案")
 			} else {
-				if f.active != name && f.active != defaultProfile {
-					f.drafts[f.active] = current
-				}
+				// The edits went into the new profile; the source shows what it
+				// had saved when visited again.
+				delete(f.drafts, f.active)
 				f.active = name
 				f.profileName.Set(name)
 				f.creating.Set(false)
@@ -133,21 +148,22 @@ func (e *editor) profileBar() {
 		f := &e.profiles[mode]
 		ui.Watch(f.profileName.Get, func(name, _ string) {
 			if name != f.active {
-				e.selectProfile(mode, name)
+				e.selectProfile(mode, name, false)
 			}
 		})
 		disabled := func() bool { return e.locked() || len(e.panels.Get()) == 0 }
 		ui.Row().Style(s.Gap(8), s.Height(36)).Children(func() {
-			ui.Text(modeNames[mode] + "方案").Style(heading)
+			// Fixed to the longest name so the picker keeps its width across tabs.
+			ui.Text(modeNames[mode]+"方案").Style(heading, s.Width(112), s.SingleLine(true))
 			ui.Select(f.profileName, f.names).Style(s.Width(0), s.Grow(1)).Disabled(func() bool { return disabled() || f.creating.Get() || len(f.names.Get()) < 2 })
 			ui.Dynamic(func() {
 				if f.profileName.Get() == defaultProfile {
-					ui.Button("重置预览").Disabled(disabled).OnClick(func() { e.selectProfile(mode, defaultProfile) })
+					ui.Button("重置预览").Disabled(disabled).OnClick(func() { e.selectProfile(mode, defaultProfile, true) })
 				} else {
 					ui.Button("删除").Disabled(func() bool { return disabled() || f.creating.Get() }).OnClick(func() { e.saveProfile(true) })
 				}
 			})
-			ui.Text(e.progress).Style(s.FontWeight(s.Bold), s.FontSize(13))
+			e.progress()
 		})
 	})
 }
